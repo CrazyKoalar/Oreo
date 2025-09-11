@@ -1,6 +1,1 @@
-2025-09-11 14:15:24.601 test.py[9] <module> -> Find Control Timeout(10s): {ClassName: '微信', ControlType: WindowControl}
-2025-09-11 14:18:37.713 test.py[9] <module> -> Find Control Timeout(10s): {Name: '搜索', ControlType: EditControl}
-2025-09-11 14:18:54.962 test.py[9] <module> -> Find Control Timeout(10s): {Name: '搜索', ControlType: EditControl}
-2025-09-11 14:23:46.576 test.py[9] <module> -> Find Control Timeout(10s): {Name: '搜索', ControlType: EditControl}
-2025-09-11 14:25:31.476 test.py[9] <module> -> Find Control Timeout(10s): {Name: '文件传输助手', ControlType: EditControl}
-2025-09-11 14:28:35.043 test.py[9] <module> -> Find Control Timeout(10s): {ControlType: EditControl}
+2025-09-11 17:04:15.428 sessionbox.py[249] _click -> Can not move cursor. ListItemControl's BoundingRectangle is (0,0,0,0)[0x0]. SearchProperties: {ControlType: ListItemControl}
