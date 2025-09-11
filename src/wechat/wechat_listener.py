@@ -10,7 +10,7 @@ def on_message(msg, chat):
     if 'Oreo: ' in msg.content:
         logger.info(f'Received message: {text}')
         ai_response = chat_test(msg.content.replace('Oreo: ', ''))
-        if '最爱的宝宝' in msg.attr:
+        if '最爱的宝宝' in str(chat):
             wx.SendMsg(f'奥利奥: {ai_response.choices[0].message.content}', who="✨最爱的宝宝✨")
         else:
             wx.SendMsg(f'奥利奥: {ai_response.choices[0].message.content}', who="文件传输助手")

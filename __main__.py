@@ -1,5 +1,5 @@
 from logger import logger
-from server.oreo_server import run_server
+from src.server.oreo_server import run_server
 from src.wechat.wechat_listener import start_listener, end_listener
 
 if __name__ == "__main__":
