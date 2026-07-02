@@ -1,0 +1,43 @@
+services:
+  oreo-web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # 容器内访问宿主机 Ollama（Windows / Docker Desktop 默认可用 host.docker.internal）
+      END_POINT: http://host.docker.internal:11434/v1
+      OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+      API_KEY: ollama
+      OLLAMA_API_KEY: ollama
+      # 必须与宿主机 `ollama list` 中的名称一致（未下载会先 502，见 /api/chat 返回说明）
+      OREO_CHAT_MODEL: qwen3-vl:8b
+      OREO_DEFAULT_MODEL_ID: ${OREO_DEFAULT_MODEL_ID:-ollama-default}
+      # OpenAI / ChatGPT 线上模型：在同目录 .env 或系统环境变量里设置 OPENAI_ACCESS_TOKEN 或 OPENAI_API_KEY 后启用
+      OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_SMALL_MODEL: ${OPENAI_SMALL_MODEL:-gpt-4o-mini}
+      OPENAI_MAIN_MODEL: ${OPENAI_MAIN_MODEL:-gpt-4o}
+      # 可选：追加任意 OpenAI-compatible 模型 JSON
+      OREO_MODELS_JSON: ${OREO_MODELS_JSON:-}
+      OREO_BIND_HOST: "0.0.0.0"
+      OREO_BIND_PORT: "8000"
+      # ComfyUI 图片生成（用 host.docker.internal 访问宿主机 ComfyUI）
+      OREO_COMFY_CONFIG: ${OREO_COMFY_CONFIG:-config.yaml}
+      OREO_COMFY_BASE_URL: ${OREO_COMFY_BASE_URL:-http://host.docker.internal:8188}
+      OREO_OUTPUT_DIR: ${OREO_OUTPUT_DIR:-outputs}
+      # 正式部署请设置强随机 OREO_AUTH_SECRET，与 .env / compose 一致
+      OREO_AUTH_SECRET: ${OREO_AUTH_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # 外网手机访问：启动后日志里会出现 trycloudflare.com 临时 HTTPS 地址
+  # 用法: docker compose --profile tunnel up --build
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    # 默认 QUIC；若日志出现 198.18.x.x、quic timeout，多为本机 VPN/代理 TUN 干扰，改用 http2 往往可恢复
+    command: tunnel --no-autoupdate --protocol http2 --url http://oreo-web:8000
+    depends_on:
+      - oreo-web
+    profiles:
+      - tunnel

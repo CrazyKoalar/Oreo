@@ -1,0 +1,26 @@
+# Remote ComfyUI configuration
+comfyui:
+  base_url: "http://127.0.0.1:8188"
+  timeout: 120
+  poll_interval: 0.5
+  output_dir: "C:/Users/Bill He/Documents/ComfyUI/output"
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+
+defaults:
+  workflow: "default"
+  steps: 8
+  cfg: 1.0
+  seed: -1        # -1 = random each time
+
+# Workflow definitions
+# prompt_nodes and param_nodes are optional — if omitted, auto-detect is used
+workflows:
+  default:
+    path: "workflows/remot-comfy.json"
+
+output:
+  dir: "outputs"
+  max_history: 50

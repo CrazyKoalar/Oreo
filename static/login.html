@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>登录 · Oreo</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f1115;
+      --panel: #171a21;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #7c9cff;
+      --border: #2a3140;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7fb;
+        --panel: #ffffff;
+        --text: #1b1f2a;
+        --muted: #5f6672;
+        --accent: #3b5bdb;
+        --border: #e1e4ea;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    .card {
+      width: 100%;
+      max-width: 400px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      background: var(--panel);
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 8px; font-weight: 600; }
+    p.sub { margin: 0 0 20px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 14px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+    }
+    button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid color-mix(in oklab, var(--accent) 55%, var(--border));
+      background: var(--accent);
+      color: #0b1020;
+      font-weight: 600;
+      font-size: 16px;
+    }
+    button:disabled { opacity: 0.55; }
+    .err { margin-top: 12px; font-size: 14px; color: #f59f00; }
+    a.back { display: inline-block; margin-top: 16px; font-size: 14px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Oreo</h1>
+    <p class="sub">登录后即可使用。后续将支持微信与邮箱等方式。</p>
+    <form id="loginForm">
+      <label for="identity">身份</label>
+      <input id="identity" name="identity" type="text" autocomplete="username" />
+      <button type="submit" id="btn">登录</button>
+      <div class="err" id="err" hidden></div>
+    </form>
+    <a class="back" href="/">返回首页</a>
+  </div>
+  <script>
+    const STORAGE_TOKEN = "oreo_access_token";
+    const form = document.getElementById("loginForm");
+    const identity = document.getElementById("identity");
+    const btn = document.getElementById("btn");
+    const err = document.getElementById("err");
+
+    if (localStorage.getItem(STORAGE_TOKEN)) {
+      window.location.replace("/app");
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      const v = identity.value.trim();
+      if (!v) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identity: v }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          err.textContent = typeof data.detail === "string" ? data.detail : "登录失败，请稍后重试。";
+          err.hidden = false;
+          return;
+        }
+        if (data.access_token) {
+          localStorage.setItem(STORAGE_TOKEN, data.access_token);
+          window.location.replace("/app");
+        }
+      } catch {
+        err.textContent = "网络异常，请稍后重试。";
+        err.hidden = false;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

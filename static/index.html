@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Oreo</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f1115;
+      --panel: #171a21;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #7c9cff;
+      --border: #2a3140;
+      --danger: #ff6b6b;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7fb;
+        --panel: #ffffff;
+        --text: #1b1f2a;
+        --muted: #5f6672;
+        --accent: #3b5bdb;
+        --border: #e1e4ea;
+        --danger: #e03131;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      gap: 8px;
+    }
+    header { font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 160px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    select {
+      width: 100%;
+      padding: 10px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 15px;
+    }
+    .agent-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: var(--panel);
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .agent-box legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
+    .agent-row { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 14px; }
+    .agent-row input { margin-top: 3px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    button.danger {
+      background: color-mix(in oklab, var(--danger) 18%, transparent);
+      color: var(--text);
+      border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    #log {
+      flex: 1;
+      min-height: 160px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bubble {
+      max-width: 94%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .user { align-self: flex-end; background: color-mix(in oklab, var(--accent) 22%, transparent); border: 1px solid var(--border); }
+    .assistant { align-self: flex-start; background: color-mix(in oklab, var(--panel) 88%, var(--bg)); border: 1px solid var(--border); }
+    .role-tag { font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    .meta { font-size: 12px; color: var(--muted); margin: 0; }
+    form { display: flex; gap: 8px; margin-top: 4px; }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 16px;
+    }
+    button.primary {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid color-mix(in oklab, var(--accent) 55%, var(--border));
+      background: var(--accent);
+      color: #0b1020;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    button:disabled { opacity: 0.55; }
+    .pill {
+      font-size: 12px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+    .order-hint { font-size: 11px; color: var(--muted); }
+    .image-bubble {
+      max-width: 94%;
+      align-self: flex-start;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .image-bubble img {
+      max-width: 100%;
+      max-height: 400px;
+      display: block;
+    }
+    .image-progress {
+      padding: 16px 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 94%;
+      align-self: flex-start;
+    }
+    .image-progress .bar-track {
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .image-progress .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.3s;
+    }
+    .image-actions {
+      display: flex;
+      gap: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .image-actions a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .image-actions button {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 2px 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span>Oreo</span>
+    <div class="btn-row">
+      <span class="pill" id="whoPill">…</span>
+      <button type="button" class="secondary" id="btnLogout">退出</button>
+    </div>
+  </header>
+  <div class="pill" id="sessionMeta">会话</div>
+  <div class="toolbar">
+    <div class="field">
+      <label for="sessionSel">会话</label>
+      <select id="sessionSel"></select>
+    </div>
+    <div class="field">
+      <label for="modelSel">模型</label>
+      <select id="modelSel"></select>
+    </div>
+  </div>
+  <div class="btn-row">
+    <button type="button" class="secondary" id="btnNew">新会话</button>
+    <button type="button" class="danger" id="btnDel">删除会话</button>
+  </div>
+  <fieldset class="agent-box">
+    <legend>本轮参与的角色（可多选；顺序随机，每人只答一次，后发言者能看到先发言者的内容）</legend>
+    <div id="agentChecks"></div>
+  </fieldset>
+  <p class="order-hint" id="orderHint" hidden></p>
+  <div id="log" aria-live="polite"></div>
+  <form id="f">
+    <input id="msg" type="text" placeholder="输入消息…" autocomplete="off" />
+    <button type="submit" class="primary" id="send">发送</button>
+  </form>
+  <p class="meta">多角色流式 <code>POST /api/chat/stream</code>；会话与角色无绑定。未登录跳转 <a href="/login">/login</a>。</p>
+  <script>
+    const STORAGE_TOKEN = "oreo_access_token";
+    const STORAGE_SESSION = "oreo_session_id";
+    const STORAGE_MODEL = "oreo_model_id";
+
+    const logEl = document.getElementById("log");
+    const f = document.getElementById("f");
+    const msg = document.getElementById("msg");
+    const send = document.getElementById("send");
+    const sessionSel = document.getElementById("sessionSel");
+    const modelSel = document.getElementById("modelSel");
+    const sessionMeta = document.getElementById("sessionMeta");
+    const agentChecks = document.getElementById("agentChecks");
+    const btnNew = document.getElementById("btnNew");
+    const btnDel = document.getElementById("btnDel");
+    const whoPill = document.getElementById("whoPill");
+    const btnLogout = document.getElementById("btnLogout");
+    const orderHint = document.getElementById("orderHint");
+
+    let agents = [];
+    let models = [];
+    let currentSessionId = null;
+    let streaming = false;
+
+    function escHtml(s) {
+      const d = document.createElement("div");
+      d.appendChild(document.createTextNode(s));
+      return d.innerHTML;
+    }
+
+    function redirectLogin() {
+      localStorage.removeItem(STORAGE_TOKEN);
+      window.location.replace("/login");
+    }
+
+    function authHeaders() {
+      const t = localStorage.getItem(STORAGE_TOKEN);
+      const h = {};
+      if (t) h["Authorization"] = "Bearer " + t;
+      return h;
+    }
+
+    function addBubble(role, text, roleTag) {
+      const wrap = document.createElement("div");
+      wrap.className = "bubble " + (role === "user" ? "user" : "assistant");
+      if (roleTag && role === "assistant") {
+        const tag = document.createElement("div");
+        tag.className = "role-tag";
+        tag.textContent = roleTag;
+        wrap.appendChild(tag);
+      }
+      const body = document.createElement("div");
+      body.textContent = text;
+      wrap.appendChild(body);
+      logEl.appendChild(wrap);
+      logEl.scrollTop = logEl.scrollHeight;
+      return wrap;
+    }
+
+    function clearLog() {
+      logEl.textContent = "";
+    }
+
+    function renderMessages(messages) {
+      clearLog();
+      for (const m of messages) {
+        if (m.role === "user") addBubble("user", m.content || "");
+        else if (m.role === "assistant") {
+          const tag = m.agent_name ? "「" + m.agent_name + "」" : "";
+          addBubble("assistant", m.content || "", tag || null);
+        } else if (m.role === "image") {
+          renderImageResult(m.image_url, m.content || "");
+        }
+      }
+    }
+
+    function renderImageResult(imageUrl, prompt) {
+      const wrap = document.createElement("div");
+      wrap.className = "image-bubble";
+      const img = document.createElement("img");
+      img.src = imageUrl;
+      img.alt = prompt || "";
+      img.loading = "lazy";
+      wrap.appendChild(img);
+      const actions = document.createElement("div");
+      actions.className = "image-actions";
+      actions.innerHTML = '<a href="' + escHtml(imageUrl) + '" download>下载</a>';
+      wrap.appendChild(actions);
+      logEl.appendChild(wrap);
+      logEl.scrollTop = logEl.scrollHeight;
+      return wrap;
+    }
+
+    function selectedAgentIds() {
+      const ids = [];
+      agentChecks.querySelectorAll("input[type=checkbox]:checked").forEach((el) => ids.push(el.value));
+      return ids;
+    }
+
+    async function fetchJSON(url, opts) {
+      const res = await fetch(url, { ...opts, headers: { ...authHeaders(), ...(opts && opts.headers) } });
+      if (res.status === 401) {
+        redirectLogin();
+        throw new Error("未登录");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data));
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    function buildAgentCheckboxes() {
+      agentChecks.innerHTML = "";
+      for (const a of agents) {
+        const row = document.createElement("div");
+        row.className = "agent-row";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = a.id;
+        cb.id = "ag_" + a.id;
+        const lab = document.createElement("label");
+        lab.htmlFor = cb.id;
+        lab.textContent = a.name + " — " + (a.description || "");
+        row.appendChild(cb);
+        row.appendChild(lab);
+        agentChecks.appendChild(row);
+      }
+      const oreo = agentChecks.querySelector("#ag_oreo");
+      if (oreo) oreo.checked = true;
+      else {
+        const first = agentChecks.querySelector("input[type=checkbox]");
+        if (first) first.checked = true;
+      }
+    }
+
+    async function refreshSessionSelect(preferredId) {
+      const data = await fetchJSON("/api/sessions", { method: "GET" });
+      const rows = data.sessions || [];
+      sessionSel.innerHTML = "";
+      for (const s of rows) {
+        const o = document.createElement("option");
+        o.value = s.id;
+        o.textContent = (s.title || s.id.slice(0, 8)) + " · " + (s.message_count || 0) + " 条";
+        sessionSel.appendChild(o);
+      }
+      const want = preferredId && rows.some((r) => r.id === preferredId) ? preferredId : (rows[0] && rows[0].id);
+      if (want) sessionSel.value = want;
+      return want || null;
+    }
+
+    async function loadSession(sessionId) {
+      if (!sessionId) return;
+      const data = await fetchJSON("/api/sessions/" + encodeURIComponent(sessionId), { method: "GET" });
+      currentSessionId = data.id;
+      localStorage.setItem(STORAGE_SESSION, currentSessionId);
+      sessionMeta.textContent = data.title || "会话";
+      renderMessages(data.messages || []);
+    }
+
+    async function createSession() {
+      const data = await fetchJSON("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      await refreshSessionSelect(data.id);
+      await loadSession(data.id);
+    }
+
+    async function loadAgents() {
+      const data = await fetchJSON("/api/agents", { method: "GET" });
+      agents = data.agents || [];
+      buildAgentCheckboxes();
+    }
+
+    async function loadModels() {
+      const data = await fetchJSON("/api/models", { method: "GET" });
+      models = data.models || [];
+      modelSel.innerHTML = "";
+      const saved = localStorage.getItem(STORAGE_MODEL);
+      let selected = saved || data.default_model_id || (models[0] && models[0].id);
+      for (const m of models) {
+        const o = document.createElement("option");
+        o.value = m.id;
+        o.disabled = !m.configured;
+        o.textContent = m.name + " · " + m.model + (m.configured ? "" : "（未配置 Key）");
+        if (m.id === selected && !m.configured) selected = null;
+        modelSel.appendChild(o);
+      }
+      if (!selected) {
+        const firstConfigured = models.find((m) => m.configured);
+        selected = firstConfigured ? firstConfigured.id : "";
+      }
+      if (selected) modelSel.value = selected;
+    }
+
+    async function loadMe() {
+      try {
+        const me = await fetchJSON("/api/auth/me", { method: "GET" });
+        whoPill.textContent = "已登录 · " + (me.identity || "用户");
+      } catch {
+        whoPill.textContent = "未登录";
+      }
+    }
+
+    btnLogout.addEventListener("click", () => redirectLogin());
+
+    sessionSel.addEventListener("change", async () => {
+      if (streaming) return;
+      try {
+        await loadSession(sessionSel.value);
+      } catch (e) {
+        addBubble("assistant", "切换失败: " + e.message, null);
+      }
+    });
+
+    btnNew.addEventListener("click", async () => {
+      if (streaming) return;
+      send.disabled = true;
+      try {
+        await createSession();
+      } catch (e) {
+        addBubble("assistant", "创建失败: " + e.message, null);
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    btnDel.addEventListener("click", async () => {
+      if (streaming || !currentSessionId) return;
+      if (!confirm("确定删除当前会话？")) return;
+      send.disabled = true;
+      try {
+        await fetchJSON("/api/sessions/" + encodeURIComponent(currentSessionId), { method: "DELETE" });
+        localStorage.removeItem(STORAGE_SESSION);
+        const next = await refreshSessionSelect(null);
+        if (next) await loadSession(next);
+        else await createSession();
+      } catch (e) {
+        addBubble("assistant", "删除失败: " + e.message, null);
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    let currentImageBubble = null;
+
+    function onImageGenerating(p) {
+      currentImageBubble = document.createElement("div");
+      currentImageBubble.className = "image-progress";
+      currentImageBubble.setAttribute("data-gen-id", p.generation_id);
+      currentImageBubble.innerHTML =
+        '<div style="font-size:13px;color:var(--muted)">生成图像中...</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + escHtml((p.prompt || "").slice(0, 100)) + '</div>' +
+        '<div class="bar-track"><div class="bar-fill" id="bar_' + escHtml(p.generation_id) + '"></div></div>';
+      logEl.appendChild(currentImageBubble);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function onImageProgress(p) {
+      const bar = document.getElementById("bar_" + p.generation_id);
+      if (bar) {
+        const pct = p.max > 0 ? (p.value / p.max) * 100 : 50;
+        bar.style.width = Math.min(pct, 100) + "%";
+      }
+    }
+
+    function onImageCompleted(p) {
+      if (currentImageBubble && currentImageBubble.getAttribute("data-gen-id") === p.generation_id) {
+        currentImageBubble.remove();
+      }
+      renderImageResult(p.image_url, p.prompt || "");
+      currentImageBubble = null;
+    }
+
+    function onImageError(p) {
+      if (currentImageBubble) {
+        currentImageBubble.innerHTML = '<div style="color:var(--danger);font-size:13px">图像生成失败: ' + escHtml(p.error || "未知错误") + '</div>';
+        currentImageBubble = null;
+      }
+    }
+
+    async function parseSSEStream(res, handlers) {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (;;) {
+          const sep = buf.indexOf("\n\n");
+          if (sep < 0) break;
+          const block = buf.slice(0, sep).trim();
+          buf = buf.slice(sep + 2);
+          if (!block) continue;
+          const lines = block.split("\n");
+          for (const line of lines) {
+            if (!line.startsWith("data:")) continue;
+            const raw = line.replace(/^data:\s*/, "").trim();
+            if (raw === "[DONE]") continue;
+            let payload;
+            try {
+              payload = JSON.parse(raw);
+            } catch {
+              continue;
+            }
+            const t = payload.type;
+            if (t === "order" && handlers.onOrder) handlers.onOrder(payload.agent_ids || []);
+            if (t === "agent_begin" && handlers.onAgentBegin) handlers.onAgentBegin(payload);
+            if (t === "token" && payload.text && handlers.onToken) handlers.onToken(payload.text);
+            if (t === "agent_end" && handlers.onAgentEnd) handlers.onAgentEnd();
+            if (t === "image_generating" && handlers.onImageGenerating) handlers.onImageGenerating(payload);
+            if (t === "image_progress" && handlers.onImageProgress) handlers.onImageProgress(payload);
+            if (t === "image_completed" && handlers.onImageCompleted) handlers.onImageCompleted(payload);
+            if (t === "image_error" && handlers.onImageError) handlers.onImageError(payload);
+            if (t === "summarizing" && handlers.onSummarizing) handlers.onSummarizing();
+            if (t === "summarized_prompt" && handlers.onSummarizedPrompt) handlers.onSummarizedPrompt(payload);
+            if (t === "done" && handlers.onDone) handlers.onDone();
+            if (t === "error" && handlers.onError) handlers.onError(payload.detail || "未知错误");
+          }
+        }
+      }
+    }
+
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      let text = msg.value.trim();
+      if (!text || streaming) return;
+      if (!localStorage.getItem(STORAGE_TOKEN)) {
+        redirectLogin();
+        return;
+      }
+      if (!currentSessionId) {
+        sessionMeta.textContent = "请先创建或选择会话";
+        return;
+      }
+      const agent_ids = selectedAgentIds();
+      const model_id = modelSel.value;
+      if (!agent_ids.length) {
+        sessionMeta.textContent = "请至少勾选一个角色";
+        return;
+      }
+      if (!model_id) {
+        sessionMeta.textContent = "请先选择已配置的模型";
+        return;
+      }
+      localStorage.setItem(STORAGE_MODEL, model_id);
+
+      // /sumsituation: summarize conversation → image via dedicated backend endpoint
+      const sumsitMatch = text.match(/^\/(?:sumsituation|ss)\s*$/i);
+      if (sumsitMatch) {
+        addBubble("user", text);
+        msg.value = "";
+        send.disabled = true;
+        streaming = true;
+        orderHint.hidden = true;
+        orderHint.textContent = "";
+
+        try {
+          const res = await fetch("/api/sumsituation", {
+            method: "POST",
+            headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: currentSessionId, model_id }),
+          });
+          if (res.status === 401) { redirectLogin(); return; }
+          if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            addBubble("assistant", "场景总结失败: " + (d.detail || res.status), null);
+          } else {
+            let progressBubble = null;
+            await parseSSEStream(res, {
+              onSummarizing() {
+                progressBubble = document.createElement("div");
+                progressBubble.className = "image-progress";
+                progressBubble.innerHTML =
+                  '<div style="font-size:13px;color:var(--muted)">正在分析对话，提取场景...</div>' +
+                  '<div class="bar-track"><div class="bar-fill" style="width:30%"></div></div>';
+                logEl.appendChild(progressBubble);
+                logEl.scrollTop = logEl.scrollHeight;
+              },
+              onSummarizedPrompt(p) {
+                if (progressBubble) {
+                  progressBubble.innerHTML =
+                    '<div style="font-size:13px;color:var(--muted)">场景提取完成，正在生成图片...</div>' +
+                    '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + escHtml((p.prompt || "").slice(0, 150)) + '</div>' +
+                    '<div class="bar-track"><div class="bar-fill" style="width:50%"></div></div>';
+                }
+              },
+              onImageGenerating(p) {
+                if (progressBubble) progressBubble.remove();
+                progressBubble = null;
+                onImageGenerating(p);
+              },
+              onImageProgress,
+              onImageCompleted(p) {
+                onImageCompleted(p);
+                const sid = currentSessionId;
+                refreshSessionSelect(sid).then(() => { sessionSel.value = sid; });
+                fetchJSON("/api/sessions/" + encodeURIComponent(sid), { method: "GET" }).then(d2 => {
+                  sessionMeta.textContent = d2.title || "会话";
+                }).catch(() => {});
+              },
+              onImageError(p) {
+                if (progressBubble) { progressBubble.remove(); progressBubble = null; }
+                onImageError(p);
+              },
+              onDone() {},
+              onError(detail) {
+                if (progressBubble) { progressBubble.remove(); progressBubble = null; }
+                addBubble("assistant", "[错误] " + detail, null);
+              },
+            });
+            // Handle summarized_prompt manually since parseSSEStream doesn't know it
+          }
+        } catch (err) {
+          addBubble("assistant", "网络错误: " + (err && err.message ? err.message : String(err)), null);
+        } finally {
+          streaming = false;
+          send.disabled = false;
+          msg.focus();
+        }
+        return;
+      }
+
+      // /image command: bypass LLM, direct generation
+      const imageMatch = text.match(/^\/(?:image|gen|生成)\s+(.+)$/i);
+      if (imageMatch) {
+        const imagePrompt = imageMatch[1].trim();
+        addBubble("user", text);
+        msg.value = "";
+        send.disabled = true;
+        streaming = true;
+        orderHint.hidden = true;
+        orderHint.textContent = "";
+
+        try {
+          const res = await fetch("/api/comfy/generate", {
+            method: "POST",
+            headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: imagePrompt }),
+          });
+          if (res.status === 401) { redirectLogin(); return; }
+          if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            addBubble("assistant", "图像生成失败: " + (d.detail || res.status), null);
+          } else {
+            await parseSSEStream(res, {
+              onImageGenerating: onImageGenerating,
+              onImageProgress: onImageProgress,
+              onImageCompleted: onImageCompleted,
+              onImageError: onImageError,
+              onDone() {},
+              onError(detail) { addBubble("assistant", "[错误] " + detail, null); },
+            });
+          }
+        } catch (err) {
+          addBubble("assistant", "网络错误: " + (err && err.message ? err.message : String(err)), null);
+        } finally {
+          streaming = false;
+          send.disabled = false;
+          msg.focus();
+        }
+        return;
+      }
+
+      addBubble("user", text);
+      msg.value = "";
+      send.disabled = true;
+      streaming = true;
+      orderHint.hidden = true;
+      orderHint.textContent = "";
+
+      let currentBubble = null;
+      let currentTag = "";
+
+      try {
+        const res = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: {
+            ...authHeaders(),
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
+          body: JSON.stringify({ session_id: currentSessionId, message: text, agent_ids, model_id }),
+        });
+
+        if (res.status === 401) {
+          redirectLogin();
+          return;
+        }
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          addBubble("assistant", "错误 " + res.status + ": " + (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data)), null);
+          streaming = false;
+          send.disabled = false;
+          msg.focus();
+          return;
+        }
+
+        let sawDone = false;
+        await parseSSEStream(res, {
+          onOrder(ids) {
+            orderHint.textContent = "本轮发言顺序（随机）: " + (ids || []).join(" → ");
+            orderHint.hidden = false;
+          },
+          onAgentBegin(p) {
+            const name = p.agent_name || p.agent_id || "助手";
+            currentTag = "「" + name + "」";
+            currentBubble = addBubble("assistant", "", currentTag);
+          },
+          onToken(t) {
+            if (currentBubble && currentBubble.lastChild) {
+              currentBubble.lastChild.textContent += t;
+              logEl.scrollTop = logEl.scrollHeight;
+            }
+          },
+          onAgentEnd() {
+            currentBubble = null;
+            currentTag = "";
+          },
+          onImageGenerating,
+          onImageProgress,
+          onImageCompleted(payload) {
+            onImageCompleted(payload);
+            // No agent tag for image completion
+          },
+          onImageError,
+          onDone() {
+            sawDone = true;
+          },
+          onError(detail) {
+            addBubble("assistant", "[错误] " + detail, null);
+          },
+        });
+
+        if (!sawDone) {
+          addBubble("assistant", "[错误] 流意外结束", null);
+        }
+        const sid = currentSessionId;
+        await refreshSessionSelect(sid);
+        sessionSel.value = sid;
+        const d = await fetchJSON("/api/sessions/" + encodeURIComponent(sid), { method: "GET" });
+        sessionMeta.textContent = d.title || "会话";
+      } catch (err) {
+        addBubble("assistant", "网络错误: " + (err && err.message ? err.message : String(err)), null);
+      } finally {
+        streaming = false;
+        send.disabled = false;
+        msg.focus();
+      }
+    });
+
+    (async function init() {
+      if (!localStorage.getItem(STORAGE_TOKEN)) {
+        redirectLogin();
+        return;
+      }
+      try {
+        await loadAgents();
+        await loadModels();
+        await loadMe();
+        const saved = localStorage.getItem(STORAGE_SESSION);
+        const first = await refreshSessionSelect(saved);
+        if (!first) await createSession();
+        else await loadSession(first);
+      } catch (e) {
+        whoPill.textContent = "加载失败";
+        addBubble("assistant", e.message || String(e), null);
+      }
+    })();
+  </script>
+</body>
+</html>

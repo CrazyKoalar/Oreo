@@ -1,0 +1,13 @@
+"""Private agent definitions — NOT tracked by git.
+Copy this file to private_agent.py and add your personal agent presets.
+"""
+from src.oreo.agents_catalog import AgentPreset
+
+PRIVATE_AGENTS: tuple[AgentPreset, ...] = (
+    # AgentPreset(
+    #     id="my-agent",
+    #     name="我的角色",
+    #     description="角色描述",
+    #     system_prompt="你的系统提示词",
+    # ),
+)

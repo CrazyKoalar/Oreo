@@ -1,10 +1,12 @@
-from src.oreo.resources import client
+from src.oreo.agents_catalog import get_agent
+from src.oreo.chat_llm import chat_completion_once
 
 
 def chat_test(message: str):
-    response = client.chat.completions.create(
-        model="deepseek-chat",
-        messages=[
-            {"role": "system", "content": "You are Oreo, a family assistant who can help us live better."},
-            {"role": "user", "content": message,}])
-    return response
+    agent = get_agent("oreo")
+    return chat_completion_once(
+        [
+            {"role": "system", "content": agent.system_prompt},
+            {"role": "user", "content": message},
+        ],
+    )
