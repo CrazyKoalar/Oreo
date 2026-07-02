@@ -62,6 +62,17 @@
     .agent-box legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
     .agent-row { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 14px; }
     .agent-row input { margin-top: 3px; }
+    .agent-row label { flex: 1; min-width: 0; }
+    .agent-model-sel {
+      font-size: 12px;
+      padding: 4px 6px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      max-width: 180px;
+      flex-shrink: 0;
+    }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     button.secondary {
       background: transparent;
@@ -185,6 +196,118 @@
       cursor: pointer;
       font-size: 12px;
     }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+    .modal-overlay[hidden] { display: none; }
+    .modal-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .modal-header button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal-footer {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+    }
+    .model-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .model-card .info { flex: 1; min-width: 0; }
+    .model-card .name { font-weight: 600; }
+    .model-card .detail { font-size: 12px; color: var(--muted); }
+    .model-card .actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .model-card .actions button {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .model-form {
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .model-form input, .model-form select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .model-form .form-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+    .model-form .form-actions button {
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-sm {
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -203,7 +326,10 @@
     </div>
     <div class="field">
       <label for="modelSel">模型</label>
-      <select id="modelSel"></select>
+      <div style="display:flex;gap:6px;">
+        <select id="modelSel" style="flex:1;"></select>
+        <button type="button" class="btn-sm" id="btnManageModels">管理</button>
+      </div>
     </div>
   </div>
   <div class="btn-row">
@@ -221,6 +347,20 @@
     <button type="submit" class="primary" id="send">发送</button>
   </form>
   <p class="meta">多角色流式 <code>POST /api/chat/stream</code>；会话与角色无绑定。未登录跳转 <a href="/login">/login</a>。</p>
+
+  <div class="modal-overlay" id="modelModal" hidden>
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>管理自定义模型</span>
+        <button id="btnCloseModal">&times;</button>
+      </div>
+      <div class="modal-body" id="modelModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="primary" id="btnShowAddForm" style="width:100%;">+ 添加模型</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const STORAGE_TOKEN = "oreo_access_token";
     const STORAGE_SESSION = "oreo_session_id";
@@ -320,6 +460,16 @@
       return ids;
     }
 
+    function selectedAgentModelIds() {
+      const map = {};
+      agentChecks.querySelectorAll("input[type=checkbox]:checked").forEach((el) => {
+        const aid = el.value;
+        const sel = agentChecks.querySelector("select[data-agent-id=\"" + CSS.escape(aid) + "\"]");
+        if (sel && sel.value) map[aid] = sel.value;
+      });
+      return map;
+    }
+
     async function fetchJSON(url, opts) {
       const res = await fetch(url, { ...opts, headers: { ...authHeaders(), ...(opts && opts.headers) } });
       if (res.status === 401) {
@@ -337,6 +487,7 @@
 
     function buildAgentCheckboxes() {
       agentChecks.innerHTML = "";
+      const defaultModelId = models.length > 0 ? (models.find(m => m.configured) || models[0]).id : "";
       for (const a of agents) {
         const row = document.createElement("div");
         row.className = "agent-row";
@@ -349,6 +500,18 @@
         lab.textContent = a.name + " — " + (a.description || "");
         row.appendChild(cb);
         row.appendChild(lab);
+        const sel = document.createElement("select");
+        sel.className = "agent-model-sel";
+        sel.setAttribute("data-agent-id", a.id);
+        for (const m of models) {
+          const o = document.createElement("option");
+          o.value = m.id;
+          o.disabled = !m.configured;
+          o.textContent = m.name;
+          if (m.id === defaultModelId && m.configured) o.selected = true;
+          sel.appendChild(o);
+        }
+        row.appendChild(sel);
         agentChecks.appendChild(row);
       }
       const oreo = agentChecks.querySelector("#ag_oreo");
@@ -396,7 +559,6 @@
     async function loadAgents() {
       const data = await fetchJSON("/api/agents", { method: "GET" });
       agents = data.agents || [];
-      buildAgentCheckboxes();
     }
 
     async function loadModels() {
@@ -418,6 +580,169 @@
         selected = firstConfigured ? firstConfigured.id : "";
       }
       if (selected) modelSel.value = selected;
+    }
+
+    // ── Model management modal ──
+
+    const modelModal = document.getElementById("modelModal");
+    const modelModalBody = document.getElementById("modelModalBody");
+    const btnManageModels = document.getElementById("btnManageModels");
+    const btnCloseModal = document.getElementById("btnCloseModal");
+    const btnShowAddForm = document.getElementById("btnShowAddForm");
+
+    function openModelModal() {
+      modelModal.hidden = false;
+      renderCustomModelList();
+    }
+
+    function closeModelModal() {
+      modelModal.hidden = true;
+    }
+
+    btnManageModels.addEventListener("click", openModelModal);
+    btnCloseModal.addEventListener("click", closeModelModal);
+    modelModal.addEventListener("click", (e) => {
+      if (e.target === modelModal) closeModelModal();
+    });
+
+    btnShowAddForm.addEventListener("click", () => {
+      showAddForm();
+    });
+
+    async function fetchCustomModels() {
+      try {
+        const data = await fetchJSON("/api/models/custom", { method: "GET" });
+        return data.models || [];
+      } catch {
+        return [];
+      }
+    }
+
+    async function renderCustomModelList() {
+      const customModels = await fetchCustomModels();
+      modelModalBody.innerHTML = "";
+      for (const m of customModels) {
+        const card = document.createElement("div");
+        card.className = "model-card";
+        card.innerHTML =
+          '<div class="info">' +
+          '<div class="name">' + escHtml(m.name) + '</div>' +
+          '<div class="detail">' + escHtml(m.provider) + ' · ' + escHtml(m.model) + ' · ' + escHtml(m.base_url || "") + '</div>' +
+          '</div>' +
+          '<div class="actions">' +
+          '<button class="edit-btn" data-id="' + escHtml(m.id) + '">编辑</button>' +
+          '<button class="delete-btn" data-id="' + escHtml(m.id) + '" style="color:var(--danger);border-color:color-mix(in oklab, var(--danger) 45%, var(--border))">删除</button>' +
+          '</div>';
+        modelModalBody.appendChild(card);
+      }
+      // bind buttons
+      modelModalBody.querySelectorAll(".edit-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const mid = btn.getAttribute("data-id");
+          const model = customModels.find(m => m.id === mid);
+          if (model) showEditForm(model);
+        });
+      });
+      modelModalBody.querySelectorAll(".delete-btn").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const mid = btn.getAttribute("data-id");
+          if (!confirm("确定删除此模型？")) return;
+          try {
+            await fetchJSON("/api/models/custom/" + encodeURIComponent(mid), { method: "DELETE" });
+            await loadModels();
+            await renderCustomModelList();
+          } catch (e) {
+            alert("删除失败: " + e.message);
+          }
+        });
+      });
+    }
+
+    function showAddForm() {
+      modelModalBody.innerHTML = "";
+      const form = document.createElement("div");
+      form.className = "model-form";
+      form.innerHTML =
+        '<div style="font-weight:600;font-size:14px;">添加模型</div>' +
+        '<input id="mf_name" placeholder="显示名称（如 DeepSeek Chat）" />' +
+        '<select id="mf_provider">' +
+        '<option value="openai">openai</option>' +
+        '<option value="deepseek">deepseek</option>' +
+        '<option value="ollama">ollama</option>' +
+        '<option value="other">other</option>' +
+        '</select>' +
+        '<input id="mf_model" placeholder="模型名（如 deepseek-chat）" />' +
+        '<input id="mf_base_url" placeholder="Base URL（如 https://api.deepseek.com/v1）" />' +
+        '<input id="mf_api_key" type="password" placeholder="API Key（选填）" />' +
+        '<div class="form-actions">' +
+        '<button type="button" class="secondary" id="btnCancelAdd">取消</button>' +
+        '<button type="button" class="primary" id="btnSubmitAdd">保存</button>' +
+        '</div>';
+      modelModalBody.appendChild(form);
+      document.getElementById("btnCancelAdd").addEventListener("click", renderCustomModelList);
+      document.getElementById("btnSubmitAdd").addEventListener("click", async () => {
+        const name = document.getElementById("mf_name").value.trim();
+        const provider = document.getElementById("mf_provider").value;
+        const model = document.getElementById("mf_model").value.trim();
+        const base_url = document.getElementById("mf_base_url").value.trim();
+        const api_key = document.getElementById("mf_api_key").value.trim();
+        if (!name || !model || !base_url) { alert("名称、模型名、Base URL 为必填"); return; }
+        try {
+          await fetchJSON("/api/models/custom", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, provider, model, base_url, api_key }),
+          });
+          await loadModels();
+          await renderCustomModelList();
+        } catch (e) {
+          alert("添加失败: " + e.message);
+        }
+      });
+    }
+
+    function showEditForm(customModel) {
+      modelModalBody.innerHTML = "";
+      const form = document.createElement("div");
+      form.className = "model-form";
+      const keyPlaceholder = customModel.api_key ? "（已设置，留空则不修改）" : "API Key（选填）";
+      form.innerHTML =
+        '<div style="font-weight:600;font-size:14px;">编辑模型</div>' +
+        '<input id="mf_name" value="' + escHtml(customModel.name) + '" placeholder="显示名称" />' +
+        '<select id="mf_provider">' +
+        '<option value="openai"' + (customModel.provider === "openai" ? " selected" : "") + '>openai</option>' +
+        '<option value="deepseek"' + (customModel.provider === "deepseek" ? " selected" : "") + '>deepseek</option>' +
+        '<option value="ollama"' + (customModel.provider === "ollama" ? " selected" : "") + '>ollama</option>' +
+        '<option value="other"' + (customModel.provider === "other" ? " selected" : "") + '>other</option>' +
+        '</select>' +
+        '<input id="mf_model" value="' + escHtml(customModel.model) + '" placeholder="模型名" />' +
+        '<input id="mf_base_url" value="' + escHtml(customModel.base_url || "") + '" placeholder="Base URL" />' +
+        '<input id="mf_api_key" type="password" placeholder="' + keyPlaceholder + '" />' +
+        '<div class="form-actions">' +
+        '<button type="button" class="secondary" id="btnCancelEdit">取消</button>' +
+        '<button type="button" class="primary" id="btnSubmitEdit">保存</button>' +
+        '</div>';
+      modelModalBody.appendChild(form);
+      document.getElementById("btnCancelEdit").addEventListener("click", renderCustomModelList);
+      document.getElementById("btnSubmitEdit").addEventListener("click", async () => {
+        const name = document.getElementById("mf_name").value.trim();
+        const provider = document.getElementById("mf_provider").value;
+        const model = document.getElementById("mf_model").value.trim();
+        const base_url = document.getElementById("mf_base_url").value.trim();
+        const api_key = document.getElementById("mf_api_key").value.trim();
+        if (!name || !model || !base_url) { alert("名称、模型名、Base URL 为必填"); return; }
+        try {
+          await fetchJSON("/api/models/custom/" + encodeURIComponent(customModel.id), {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, provider, model, base_url, api_key }),
+          });
+          await loadModels();
+          await renderCustomModelList();
+        } catch (e) {
+          alert("保存失败: " + e.message);
+        }
+      });
     }
 
     async function loadMe() {
@@ -562,16 +887,18 @@
         return;
       }
       const agent_ids = selectedAgentIds();
-      const model_id = modelSel.value;
+      const agent_model_ids = selectedAgentModelIds();
       if (!agent_ids.length) {
         sessionMeta.textContent = "请至少勾选一个角色";
         return;
       }
-      if (!model_id) {
-        sessionMeta.textContent = "请先选择已配置的模型";
-        return;
+      for (const aid of agent_ids) {
+        if (!agent_model_ids[aid]) {
+          sessionMeta.textContent = "请为每个角色选择已配置的模型";
+          return;
+        }
       }
-      localStorage.setItem(STORAGE_MODEL, model_id);
+      localStorage.setItem(STORAGE_MODEL, modelSel.value);
 
       // /sumsituation: summarize conversation → image via dedicated backend endpoint
       const sumsitMatch = text.match(/^\/(?:sumsituation|ss)\s*$/i);
@@ -583,11 +910,19 @@
         orderHint.hidden = true;
         orderHint.textContent = "";
 
+        const sumsituationModelId = modelSel.value;
+        if (!sumsituationModelId) {
+          sessionMeta.textContent = "请先选择已配置的模型";
+          send.disabled = false;
+          streaming = false;
+          return;
+        }
+
         try {
           const res = await fetch("/api/sumsituation", {
             method: "POST",
             headers: { ...authHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify({ session_id: currentSessionId, model_id }),
+            body: JSON.stringify({ session_id: currentSessionId, model_id: sumsituationModelId }),
           });
           if (res.status === 401) { redirectLogin(); return; }
           if (!res.ok) {
@@ -708,7 +1043,7 @@
             "Content-Type": "application/json",
             Accept: "text/event-stream",
           },
-          body: JSON.stringify({ session_id: currentSessionId, message: text, agent_ids, model_id }),
+          body: JSON.stringify({ session_id: currentSessionId, message: text, agent_ids, agent_model_ids }),
         });
 
         if (res.status === 401) {
@@ -786,6 +1121,7 @@
       try {
         await loadAgents();
         await loadModels();
+        buildAgentCheckboxes();
         await loadMe();
         const saved = localStorage.getItem(STORAGE_SESSION);
         const first = await refreshSessionSelect(saved);

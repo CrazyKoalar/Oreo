@@ -114,13 +114,13 @@ class _AgentIdsMixin(BaseModel):
 class StreamChatBody(_AgentIdsMixin):
     session_id: str = Field(..., min_length=1, max_length=128)
     message: str = Field(..., min_length=1, max_length=32000)
-    model_id: str | None = Field(default=None, max_length=128)
+    agent_model_ids: dict[str, str] = Field(..., min_length=1)
 
 
 class MultiChatBody(_AgentIdsMixin):
     session_id: str = Field(..., min_length=1, max_length=128)
     message: str = Field(..., min_length=1, max_length=32000)
-    model_id: str | None = Field(default=None, max_length=128)
+    agent_model_ids: dict[str, str] = Field(..., min_length=1)
 
 
 class MultiChatReplyItem(BaseModel):
@@ -154,6 +154,14 @@ def _ensure_model_exists(model_id: str | None) -> None:
         raise HTTPException(status_code=400, detail=f"模型「{preset.name}」未配置 API Key")
 
 
+def _ensure_agent_models_exist(agent_ids: list[str], agent_model_ids: dict[str, str]) -> None:
+    for aid in agent_ids:
+        model_id = agent_model_ids.get(aid)
+        if not model_id:
+            raise HTTPException(status_code=400, detail=f"角色 {aid} 未选择模型")
+        _ensure_model_exists(model_id)
+
+
 def _extract_image_request(text: str) -> dict | None:
     """Parse LLM response text for [IMAGE]...[/IMAGE] tags."""
     m = re.search(r'\[IMAGE\]\s*(.*?)\s*\[/IMAGE\]', text, re.DOTALL | re.IGNORECASE)
@@ -173,7 +181,7 @@ def _stream_session_multi_events(
     session_id: str,
     user_message: str,
     agent_ids: list[str],
-    model_id: str | None,
+    agent_model_ids: dict[str, str],
 ) -> Iterator[str]:
     from openai import APIConnectionError, NotFoundError
 
@@ -197,6 +205,7 @@ def _stream_session_multi_events(
     collected_images: list[dict] = []
 
     for aid in order:
+        agent_model_id = agent_model_ids[aid]
         try:
             ag = get_agent(aid)
         except KeyError:
@@ -210,11 +219,11 @@ def _stream_session_multi_events(
         parts: list[str] = []
 
         try:
-            for token in chat_completion_stream(openai_messages, model_id=model_id):
+            for token in chat_completion_stream(openai_messages, model_id=agent_model_id):
                 parts.append(token)
                 yield f"data: {json.dumps({'type': 'token', 'text': token}, ensure_ascii=False)}\n\n"
         except NotFoundError:
-            model_name = chat_model_name(model_id)
+            model_name = chat_model_name(agent_model_id)
             yield f"data: {json.dumps({'type': 'error', 'detail': f'模型服务未找到模型「{model_name}」'}, ensure_ascii=False)}\n\n"
             return
         except APIConnectionError as e:
@@ -268,7 +277,7 @@ def _run_multi_chat_sync(
     session_id: str,
     user_message: str,
     agent_ids: list[str],
-    model_id: str | None,
+    agent_model_ids: dict[str, str],
 ) -> list[MultiChatReplyItem]:
     from openai import APIConnectionError, NotFoundError
 
@@ -288,15 +297,16 @@ def _run_multi_chat_sync(
     round_done: list[tuple[str, str, str]] = []
 
     for aid in order:
+        agent_model_id = agent_model_ids[aid]
         ag = get_agent(aid)
         openai_messages = build_openai_messages_for_agent(
             aid, history, user_message, round_done, multi_party=multi_party
         )
         try:
-            completion = chat_completion_once(openai_messages, model_id=model_id)
+            completion = chat_completion_once(openai_messages, model_id=agent_model_id)
             text = completion.choices[0].message.content or ""
         except NotFoundError:
-            model_name = chat_model_name(model_id)
+            model_name = chat_model_name(agent_model_id)
             raise HTTPException(
                 status_code=502,
                 detail=(
@@ -375,11 +385,93 @@ def api_list_agents():
     return {"agents": list_agents()}
 
 
+class CustomModelBody(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    provider: str = Field(default="openai", max_length=64)
+    model: str = Field(..., min_length=1, max_length=256)
+    base_url: str = Field(..., min_length=1, max_length=512)
+    api_key: str = Field(default="", max_length=512)
+
+
 @app.get("/api/models", dependencies=[Depends(_require_access)])
 def api_list_models():
     from src.oreo.models_catalog import default_model_id, list_models
 
     return {"models": list_models(), "default_model_id": default_model_id()}
+
+
+@app.get("/api/models/custom", dependencies=[Depends(_require_access)])
+def api_list_custom_models():
+    from src.oreo.models_catalog import list_custom_models
+
+    return {
+        "models": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "provider": m.provider,
+                "model": m.model,
+                "base_url": m.base_url,
+                "api_key": m.api_key_default or "",
+                "configured": m.configured,
+            }
+            for m in list_custom_models()
+        ]
+    }
+
+
+@app.post("/api/models/custom", dependencies=[Depends(_require_access)])
+def api_add_custom_model(body: CustomModelBody):
+    from src.oreo.models_catalog import add_custom_model
+
+    preset = add_custom_model(
+        name=body.name,
+        provider=body.provider,
+        model=body.model,
+        base_url=body.base_url,
+        api_key=body.api_key,
+    )
+    return {
+        "id": preset.id,
+        "name": preset.name,
+        "provider": preset.provider,
+        "model": preset.model,
+        "base_url": preset.base_url,
+        "configured": preset.configured,
+    }
+
+
+@app.put("/api/models/custom/{model_id}", dependencies=[Depends(_require_access)])
+def api_update_custom_model(model_id: str, body: CustomModelBody):
+    from src.oreo.models_catalog import update_custom_model
+
+    preset = update_custom_model(
+        model_id=model_id,
+        name=body.name,
+        provider=body.provider,
+        model=body.model,
+        base_url=body.base_url,
+        api_key=body.api_key,
+    )
+    if preset is None:
+        raise HTTPException(status_code=404, detail="自定义模型不存在")
+    return {
+        "id": preset.id,
+        "name": preset.name,
+        "provider": preset.provider,
+        "model": preset.model,
+        "base_url": preset.base_url,
+        "configured": preset.configured,
+    }
+
+
+@app.delete("/api/models/custom/{model_id}", dependencies=[Depends(_require_access)])
+def api_delete_custom_model(model_id: str):
+    from src.oreo.models_catalog import delete_custom_model
+
+    if not delete_custom_model(model_id):
+        raise HTTPException(status_code=404, detail="自定义模型不存在")
+    return {"ok": True}
 
 
 @app.get("/api/sessions", dependencies=[Depends(_require_access)])
@@ -431,9 +523,9 @@ def api_delete_session(session_id: str):
 @app.post("/api/chat/stream", dependencies=[Depends(_require_access)])
 def api_chat_stream(body: StreamChatBody):
     _ensure_agents_exist(body.agent_ids)
-    _ensure_model_exists(body.model_id)
+    _ensure_agent_models_exist(body.agent_ids, body.agent_model_ids)
     return StreamingResponse(
-        _stream_session_multi_events(body.session_id, body.message, body.agent_ids, body.model_id),
+        _stream_session_multi_events(body.session_id, body.message, body.agent_ids, body.agent_model_ids),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -446,8 +538,8 @@ def api_chat_stream(body: StreamChatBody):
 @app.post("/api/chat", response_model=MultiChatResponse, dependencies=[Depends(_require_access)])
 def api_chat(body: MultiChatBody):
     _ensure_agents_exist(body.agent_ids)
-    _ensure_model_exists(body.model_id)
-    replies = _run_multi_chat_sync(body.session_id, body.message, body.agent_ids, body.model_id)
+    _ensure_agent_models_exist(body.agent_ids, body.agent_model_ids)
+    replies = _run_multi_chat_sync(body.session_id, body.message, body.agent_ids, body.agent_model_ids)
     return MultiChatResponse(replies=replies)
 
 

@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+_CUSTOM_MODELS_FILE = Path(__file__).resolve().parents[2] / "custom_models.json"
 
 
 @dataclass(frozen=True)
@@ -46,28 +50,6 @@ def _legacy_ollama_model() -> ModelPreset:
         api_key_env="OLLAMA_API_KEY",
         api_key_default=os.getenv("API_KEY", "ollama"),
     )
-
-
-def _openai_models() -> list[ModelPreset]:
-    base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-    return [
-        ModelPreset(
-            id="openai-gpt-4o-mini",
-            name="OpenAI · GPT-4o mini",
-            provider="openai",
-            model=os.getenv("OPENAI_SMALL_MODEL", "gpt-4o-mini"),
-            base_url=base_url,
-            api_key_env="OPENAI_API_KEY",
-        ),
-        ModelPreset(
-            id="openai-gpt-4o",
-            name="OpenAI · GPT-4o",
-            provider="openai",
-            model=os.getenv("OPENAI_MAIN_MODEL", "gpt-4o"),
-            base_url=base_url,
-            api_key_env="OPENAI_API_KEY",
-        ),
-    ]
 
 
 def _custom_models() -> list[ModelPreset]:
@@ -115,10 +97,124 @@ def _model_from_dict(item: dict[str, Any]) -> ModelPreset | None:
     )
 
 
+def _load_custom_models_from_file() -> list[ModelPreset]:
+    if not _CUSTOM_MODELS_FILE.exists():
+        return []
+    try:
+        raw = _CUSTOM_MODELS_FILE.read_text(encoding="utf-8")
+        items = json.loads(raw)
+    except (json.JSONDecodeError, OSError):
+        return []
+    if not isinstance(items, list):
+        return []
+    out: list[ModelPreset] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        preset = _model_from_dict(item)
+        if preset:
+            out.append(preset)
+    return out
+
+
+def _save_custom_models_to_file(presets: list[ModelPreset]) -> None:
+    items: list[dict[str, Any]] = []
+    for p in presets:
+        items.append({
+            "id": p.id,
+            "name": p.name,
+            "provider": p.provider,
+            "model": p.model,
+            "base_url": p.base_url,
+            "api_key_env": p.api_key_env,
+            "api_key_default": p.api_key_default,
+        })
+    _CUSTOM_MODELS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    _CUSTOM_MODELS_FILE.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _make_model_id(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9-]", "", name.lower().replace(" ", "-"))
+    return f"custom-{slug}" if slug else "custom-model"
+
+
+def list_custom_models() -> list[ModelPreset]:
+    return _load_custom_models_from_file()
+
+
+def add_custom_model(
+    name: str,
+    provider: str,
+    model: str,
+    base_url: str,
+    api_key: str = "",
+) -> ModelPreset:
+    presets = _load_custom_models_from_file()
+    model_id = _make_model_id(name)
+    # Avoid duplicate id
+    existing_ids = {p.id for p in presets}
+    base_id = model_id
+    n = 1
+    while model_id in existing_ids:
+        model_id = f"{base_id}-{n}"
+        n += 1
+    preset = ModelPreset(
+        id=model_id,
+        name=name,
+        provider=provider,
+        model=model,
+        base_url=base_url,
+        api_key_env="CUSTOM_MODEL_KEY",
+        api_key_default=api_key or None,
+    )
+    presets.append(preset)
+    _save_custom_models_to_file(presets)
+    return preset
+
+
+def update_custom_model(
+    model_id: str,
+    name: str,
+    provider: str,
+    model: str,
+    base_url: str,
+    api_key: str = "",
+) -> ModelPreset | None:
+    presets = _load_custom_models_from_file()
+    for i, p in enumerate(presets):
+        if p.id == model_id:
+            updated = ModelPreset(
+                id=model_id,
+                name=name,
+                provider=provider,
+                model=model,
+                base_url=base_url,
+                api_key_env="CUSTOM_MODEL_KEY",
+                api_key_default=api_key or p.api_key_default,
+            )
+            presets[i] = updated
+            _save_custom_models_to_file(presets)
+            return updated
+    return None
+
+
+def delete_custom_model(model_id: str) -> bool:
+    presets = _load_custom_models_from_file()
+    new_list = [p for p in presets if p.id != model_id]
+    if len(new_list) == len(presets):
+        return False
+    _save_custom_models_to_file(new_list)
+    return True
+
+
 def model_presets() -> list[ModelPreset]:
     seen: set[str] = set()
     out: list[ModelPreset] = []
-    for preset in [_legacy_ollama_model(), *_openai_models(), *_custom_models()]:
+    for preset in [
+        _legacy_ollama_model(),
+        *_custom_models(),
+        *_load_custom_models_from_file(),
+    ]:
         if preset.id in seen:
             continue
         seen.add(preset.id)
