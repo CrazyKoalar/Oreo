@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python __main__.py)",
+      "Bash(curl -s http://127.0.0.1:8000/api/agents)",
+      "Bash(python -m json.tool)",
+      "Bash(.venv/Scripts/python.exe __main__.py)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill *)",
+      "Bash(cmd *)",
+      "Bash(curl -s http://127.0.0.1:8000/api/agents -H \"Authorization: Bearer test\")",
+      "Bash(awk '{print $5}')",
+      "Bash(git fetch *)",
+      "Bash(git checkout *)",
+      "Bash(git merge *)",
+      "Bash(git stash *)",
+      "Bash(git push *)",
+      "Bash(curl *)",
+      "Bash(.venv/Scripts/python.exe -c ' *)",
+      "Bash(docker build *)",
+      "Bash(where docker *)",
+      "Bash(\"C:\\\\Program Files\\\\Docker\\\\Docker\\\\Docker Desktop.exe\" --version)",
+      "Bash(start \"\" \"C:\\\\Program Files\\\\Docker\\\\Docker\\\\Docker Desktop.exe\")",
+      "Bash(docker info *)",
+      "Bash(break)",
+      "Bash(docker run *)",
+      "Bash(ipconfig)"
+    ]
+  }
+}

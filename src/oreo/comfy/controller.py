@@ -43,14 +43,16 @@ class ComfyController:
         steps: int | None = None,
         cfg: float | None = None,
         seed: int = -1,
+        input_image: str | None = None,
     ) -> dict:
         """Synchronous entry point. Runs async generation in its own event loop.
 
+        input_image: local file path to use as input for img2img workflows.
         Returns: {"image_url": ..., "filename": ..., "generation_id": ...}
         """
         return asyncio.run(self._generate(
             prompt, progress_queue, negative_prompt,
-            workflow_name, steps, cfg, seed,
+            workflow_name, steps, cfg, seed, input_image,
         ))
 
     async def _generate(
@@ -62,6 +64,7 @@ class ComfyController:
         steps: int | None = None,
         cfg: float | None = None,
         seed: int = -1,
+        input_image: str | None = None,
     ) -> dict:
         defaults = self.config.defaults
         wf_name = workflow_name or defaults.workflow
@@ -79,6 +82,14 @@ class ComfyController:
 
         try:
             wf = self.workflow_manager.load_workflow(wf_name)
+
+            # Upload input image for img2img workflows
+            if input_image:
+                img_filename = await self.client.upload_image(input_image)
+                wf = self.workflow_manager.inject_input_image(
+                    wf, img_filename, workflow_name=wf_name,
+                )
+
             wf = self.workflow_manager.inject_prompt(
                 wf, positive=prompt,
                 negative=negative_prompt or None,

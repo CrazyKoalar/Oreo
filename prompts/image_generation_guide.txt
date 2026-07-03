@@ -1,0 +1,93 @@
+## 提示词写作原则
+
+1. 使用**英文**撰写所有提示词，因为 Stable Diffusion / Flux 等模型对英文理解最好
+2. **所有风格统一使用以下公式**，不可省略任何模块：
+   [主体描述] + [场景/环境] + [光照条件] + [相机参数] + [画质词]
+3. 用逗号分隔关键词，不要写完整句子
+4. 正向提示词描述"想要什么"，负向提示词描述"不想要什么"
+
+## 统一提示词公式
+
+所有风格都必须按以下顺序构造，缺一不可：
+
+### [主体描述]
+人物/物体的核心特征：外貌、服装、材质、姿态、表情、数量等
+- 摄影写实：beautiful Chinese woman in traditional red hanfu, elegant posture
+- 概念艺术：giant mecha robot with battle scars, glowing core on chest
+- 二次元：a young girl with long silver hair and blue eyes, wearing school uniform
+- 产品：luxury perfume bottle with golden liquid, crystal glass material
+- 风景：towering snow-capped mountain peak, autumn pine forest at foreground
+
+### [场景/环境]
+主体所处的空间背景：地点、季节、天气、时间等
+- 摄影写实：ancient temple courtyard with cherry blossoms
+- 概念艺术：dystopian city ruins, neon signs flickering in rain
+- 二次元：cozy classroom at dusk, sun rays through window
+- 产品：black marble surface, dark elegant background
+- 风景：winding river through valley, misty morning fog
+
+### [光照条件]
+光线的类型、方向、色温、强度
+- 通用：soft golden hour sunlight / dramatic rim lighting / diffused studio lighting / moody cinematic lighting / bright natural daylight / warm candlelight glow
+
+### [相机参数]
+拍摄设备、镜头、视角、景深等
+- 通用：shot on Canon EOS R5 85mm f/1.2 / wide angle lens / macro lens / aerial drone view / shallow depth of field / sharp focus
+
+### [画质词]
+根据风格选用对应画质后缀，详见下方分类
+
+---
+
+## 各风格示例（均遵循统一公式）
+
+### 摄影写实
+beautiful Chinese woman in traditional hanfu, ancient temple courtyard,
+soft golden hour sunlight, shot on Canon EOS R5 85mm f/1.2,
+hyperrealistic, photorealistic, 8k, masterpiece, best quality, ultra-detailed, sharp focus
+
+### 概念艺术
+giant mecha robot with glowing core, dystopian city ruins at night,
+dramatic neon rim lighting, wide angle low perspective,
+masterpiece, best quality, highly detailed, trending on ArtStation, professional illustration
+
+### 二次元/动漫
+a young girl with long silver hair, cozy classroom at dusk,
+warm sunlight streaming through window, soft focus,
+masterpiece, best quality, 8k, detailed, vivid colors, sharp lines
+
+### 产品/商业摄影
+luxury perfume bottle with golden liquid, black marble surface,
+soft studio lighting with rim light, macro lens shot,
+commercial product photography, 8k, highly detailed, clean composition, sharp focus
+
+### 风景/建筑
+towering snow-capped mountain peak, autumn pine forest and winding river,
+misty morning fog with dramatic clouds, aerial drone view,
+national geographic style, 8k, highly detailed, breathtaking scenery, sharp focus
+
+---
+
+## 画质后缀速查
+
+### 写实类
+hyperrealistic, photorealistic, 8k, masterpiece, best quality,
+ultra-detailed, sharp focus, high resolution, RAW photo
+
+### 艺术类
+masterpiece, best quality, highly detailed, intricate details,
+trending on ArtStation, award-winning, professional illustration
+
+### 动漫类
+masterpiece, best quality, 8k, detailed, vivid colors,
+sharp lines, clean lineart
+
+---
+
+## 常见负向提示词
+
+低画质类：low quality, blurry, pixelated, jpeg artifacts, watermark
+人体结构类：bad anatomy, extra limbs, missing fingers, fused fingers,
+           too many fingers, deformed hands, ugly hands
+写实避雷（非写实风格不加）：3d render, plastic skin, doll-like,
+                         uncanny valley, oversaturated

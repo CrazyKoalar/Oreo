@@ -154,6 +154,24 @@
       max-width: 100%;
       max-height: 400px;
       display: block;
+      cursor: pointer;
+    }
+    .image-lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      cursor: pointer;
+      padding: 24px;
+    }
+    .image-lightbox img {
+      max-width: 95vw;
+      max-height: 95vh;
+      object-fit: contain;
+      border-radius: 8px;
     }
     .image-progress {
       padding: 16px 20px;
@@ -308,6 +326,55 @@
       cursor: pointer;
       white-space: nowrap;
     }
+    .image-preview-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      padding: 6px 0;
+    }
+    .image-thumb {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .image-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .image-thumb .del-thumb {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: color-mix(in oklab, var(--danger) 70%, transparent);
+      color: #fff;
+      border: none;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .upload-btn-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+    .upload-btn-wrap input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -342,8 +409,13 @@
   </fieldset>
   <p class="order-hint" id="orderHint" hidden></p>
   <div id="log" aria-live="polite"></div>
+  <div class="image-preview-row" id="imgPreview" hidden></div>
   <form id="f">
     <input id="msg" type="text" placeholder="输入消息…" autocomplete="off" />
+    <span class="upload-btn-wrap">
+      <button type="button" class="secondary" id="btnUpload">选择图片</button>
+      <input type="file" id="fileInput" accept="image/*" multiple />
+    </span>
     <button type="submit" class="primary" id="send">发送</button>
   </form>
   <p class="meta">多角色流式 <code>POST /api/chat/stream</code>；会话与角色无绑定。未登录跳转 <a href="/login">/login</a>。</p>
@@ -384,11 +456,89 @@
     let models = [];
     let currentSessionId = null;
     let streaming = false;
+    let pendingImages = [];  // Array of {dataUrl, name}
+
+    const imgPreview = document.getElementById("imgPreview");
+    const fileInput = document.getElementById("fileInput");
+    const btnUpload = document.getElementById("btnUpload");
 
     function escHtml(s) {
       const d = document.createElement("div");
       d.appendChild(document.createTextNode(s));
       return d.innerHTML;
+    }
+
+    // ── Image upload / paste ──
+
+    function addPendingImage(dataUrl, name) {
+      pendingImages.push({ dataUrl, name: name || "image" });
+      renderImagePreviews();
+    }
+
+    function removePendingImage(idx) {
+      pendingImages.splice(idx, 1);
+      renderImagePreviews();
+      if (pendingImages.length === 0) {
+        imgPreview.hidden = true;
+      }
+    }
+
+    function renderImagePreviews() {
+      imgPreview.innerHTML = "";
+      imgPreview.hidden = pendingImages.length === 0;
+      for (let i = 0; i < pendingImages.length; i++) {
+        const img = pendingImages[i];
+        const thumb = document.createElement("div");
+        thumb.className = "image-thumb";
+        thumb.innerHTML =
+          '<img src="' + img.dataUrl + '" alt="' + escHtml(img.name) + '" />' +
+          '<button class="del-thumb" data-idx="' + i + '" title="移除">&times;</button>';
+        thumb.querySelector(".del-thumb").addEventListener("click", (e) => {
+          e.stopPropagation();
+          removePendingImage(parseInt(e.target.getAttribute("data-idx")));
+        });
+        imgPreview.appendChild(thumb);
+      }
+    }
+
+    function processImageFile(file) {
+      if (!file.type.startsWith("image/")) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        addPendingImage(reader.result, file.name);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Paste handler for Ctrl+V images
+    document.addEventListener("paste", (e) => {
+      if (streaming) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          e.preventDefault();
+          const blob = item.getAsFile();
+          processImageFile(blob);
+        }
+      }
+    });
+
+    // File input handler
+    fileInput.addEventListener("change", () => {
+      for (const file of fileInput.files) {
+        processImageFile(file);
+      }
+      fileInput.value = "";
+    });
+
+    btnUpload.addEventListener("click", () => {
+      fileInput.click();
+    });
+
+    function clearPendingImages() {
+      pendingImages = [];
+      imgPreview.hidden = true;
     }
 
     function redirectLogin() {
@@ -416,8 +566,13 @@
       body.textContent = text;
       wrap.appendChild(body);
       logEl.appendChild(wrap);
-      logEl.scrollTop = logEl.scrollHeight;
+      wrap.scrollIntoView({ block: "end", behavior: "instant" });
       return wrap;
+    }
+
+    function scrollToBottom() {
+      const last = logEl.lastElementChild;
+      if (last) last.scrollIntoView({ block: "end", behavior: "instant" });
     }
 
     function clearLog() {
@@ -427,8 +582,25 @@
     function renderMessages(messages) {
       clearLog();
       for (const m of messages) {
-        if (m.role === "user") addBubble("user", m.content || "");
-        else if (m.role === "assistant") {
+        if (m.role === "user") {
+          const bubble = addBubble("user", m.content || "");
+          if (m.images && m.images.length > 0) {
+            const row = document.createElement("div");
+            row.className = "image-preview-row";
+            row.style.marginTop = "8px";
+            for (const url of m.images) {
+              const thumb = document.createElement("div");
+              thumb.className = "image-thumb";
+              const img = document.createElement("img");
+              img.src = url;
+              img.alt = "";
+              img.loading = "lazy";
+              thumb.appendChild(img);
+              row.appendChild(thumb);
+            }
+            bubble.appendChild(row);
+          }
+        } else if (m.role === "assistant") {
           const tag = m.agent_name ? "「" + m.agent_name + "」" : "";
           addBubble("assistant", m.content || "", tag || null);
         } else if (m.role === "image") {
@@ -444,13 +616,28 @@
       img.src = imageUrl;
       img.alt = prompt || "";
       img.loading = "lazy";
+      // Re-scroll after image loads so the viewport follows the actual height
+      img.addEventListener("load", () => {
+        scrollToBottom();
+      });
+      // Click to open lightbox
+      img.addEventListener("click", () => {
+        const lb = document.createElement("div");
+        lb.className = "image-lightbox";
+        const lbImg = document.createElement("img");
+        lbImg.src = imageUrl;
+        lbImg.alt = prompt || "";
+        lb.appendChild(lbImg);
+        lb.addEventListener("click", () => lb.remove());
+        document.body.appendChild(lb);
+      });
       wrap.appendChild(img);
       const actions = document.createElement("div");
       actions.className = "image-actions";
       actions.innerHTML = '<a href="' + escHtml(imageUrl) + '" download>下载</a>';
       wrap.appendChild(actions);
       logEl.appendChild(wrap);
-      logEl.scrollTop = logEl.scrollHeight;
+      scrollToBottom();
       return wrap;
     }
 
@@ -487,7 +674,7 @@
 
     function buildAgentCheckboxes() {
       agentChecks.innerHTML = "";
-      const defaultModelId = models.length > 0 ? (models.find(m => m.configured) || models[0]).id : "";
+      const defaultModelId = modelSel.value || (models.length > 0 ? (models.find(m => m.configured) || models[0]).id : "");
       for (const a of agents) {
         const row = document.createElement("div");
         row.className = "agent-row";
@@ -756,6 +943,18 @@
 
     btnLogout.addEventListener("click", () => redirectLogin());
 
+    function syncAgentModelSelects(modelId) {
+      agentChecks.querySelectorAll("select[data-agent-id]").forEach((sel) => {
+        if (sel.querySelector("option[value=\"" + CSS.escape(modelId) + "\"]") && !sel.querySelector("option[value=\"" + CSS.escape(modelId) + "\"]").disabled) {
+          sel.value = modelId;
+        }
+      });
+    }
+
+    modelSel.addEventListener("change", () => {
+      syncAgentModelSelects(modelSel.value);
+    });
+
     sessionSel.addEventListener("change", async () => {
       if (streaming) return;
       try {
@@ -805,7 +1004,7 @@
         '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + escHtml((p.prompt || "").slice(0, 100)) + '</div>' +
         '<div class="bar-track"><div class="bar-fill" id="bar_' + escHtml(p.generation_id) + '"></div></div>';
       logEl.appendChild(currentImageBubble);
-      logEl.scrollTop = logEl.scrollHeight;
+      scrollToBottom();
     }
 
     function onImageProgress(p) {
@@ -899,6 +1098,7 @@
         }
       }
       localStorage.setItem(STORAGE_MODEL, modelSel.value);
+      syncAgentModelSelects(modelSel.value);
 
       // /sumsituation: summarize conversation → image via dedicated backend endpoint
       const sumsitMatch = text.match(/^\/(?:sumsituation|ss)\s*$/i);
@@ -938,7 +1138,7 @@
                   '<div style="font-size:13px;color:var(--muted)">正在分析对话，提取场景...</div>' +
                   '<div class="bar-track"><div class="bar-fill" style="width:30%"></div></div>';
                 logEl.appendChild(progressBubble);
-                logEl.scrollTop = logEl.scrollHeight;
+                scrollToBottom();
               },
               onSummarizedPrompt(p) {
                 if (progressBubble) {
@@ -1025,7 +1225,29 @@
         return;
       }
 
+      const imageList = pendingImages.map(function (p) { return p.dataUrl; });
+      clearPendingImages();
+
       addBubble("user", text);
+      // Show attached image thumbnails in the bubble
+      if (imageList.length > 0) {
+        const lastBubble = logEl.lastChild;
+        if (lastBubble && lastBubble.classList.contains("user")) {
+          const row = document.createElement("div");
+          row.className = "image-preview-row";
+          row.style.marginTop = "8px";
+          for (const url of imageList) {
+            const thumb = document.createElement("div");
+            thumb.className = "image-thumb";
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = "";
+            thumb.appendChild(img);
+            row.appendChild(thumb);
+          }
+          lastBubble.appendChild(row);
+        }
+      }
       msg.value = "";
       send.disabled = true;
       streaming = true;
@@ -1043,7 +1265,7 @@
             "Content-Type": "application/json",
             Accept: "text/event-stream",
           },
-          body: JSON.stringify({ session_id: currentSessionId, message: text, agent_ids, agent_model_ids }),
+          body: JSON.stringify({ session_id: currentSessionId, message: text, agent_ids, agent_model_ids, images: imageList }),
         });
 
         if (res.status === 401) {
@@ -1074,7 +1296,7 @@
           onToken(t) {
             if (currentBubble && currentBubble.lastChild) {
               currentBubble.lastChild.textContent += t;
-              logEl.scrollTop = logEl.scrollHeight;
+              scrollToBottom();
             }
           },
           onAgentEnd() {

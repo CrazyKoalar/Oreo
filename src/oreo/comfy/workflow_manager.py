@@ -141,20 +141,58 @@ class WorkflowManager:
 
         return wf
 
+    def inject_input_image(
+        self,
+        workflow: dict,
+        image_filename: str,
+        workflow_name: str = "default",
+    ) -> dict:
+        """Set the filename for the first LoadImage node (img2img workflows)."""
+        wf = copy.deepcopy(workflow)
+        load_nodes = self._detect_load_image_nodes(wf)
+        if not load_nodes:
+            raise ValueError(
+                "No LoadImage node found in workflow. "
+                "img2img workflows require a LoadImage node."
+            )
+        ln = load_nodes[0]
+        self._set_node_field(wf, ln["node_id"], "image", image_filename)
+        return wf
+
     # ── Auto-detection helpers ──────────────────────────────────────
 
-    def _detect_prompt_nodes(self, workflow: dict) -> list[dict]:
-        """Find CLIPTextEncode nodes. Returns list of {node_id, title, field}."""
+    def _detect_load_image_nodes(self, workflow: dict) -> list[dict]:
+        """Find LoadImage nodes. Returns list of {node_id, title}."""
         nodes = []
         for key, node in self._iter_nodes(workflow):
             class_type = node.get("class_type", "")
-            if "CLIPTextEncode" in class_type:
+            if class_type == "LoadImage":
                 nodes.append({
                     "node_id": key,
                     "title": node.get("_meta", {}).get("title", class_type),
-                    "field": "text",
                 })
-        # Sort by node_id for stable ordering
+        nodes.sort(key=lambda n: int(n["node_id"]) if n["node_id"].isdigit() else n["node_id"])
+        return nodes
+
+    # Node class types that encode text prompts and their prompt input field name
+    _PROMPT_ENCODE_TYPES: dict[str, str] = {
+        "CLIPTextEncode": "text",
+        "TextEncodeQwenImageEditPlus": "prompt",
+    }
+
+    def _detect_prompt_nodes(self, workflow: dict) -> list[dict]:
+        """Find text-encode nodes (CLIPTextEncode, QwenImageEdit, etc.).
+        Returns list of {node_id, title, field} sorted by node_id."""
+        nodes = []
+        for key, node in self._iter_nodes(workflow):
+            class_type = node.get("class_type", "")
+            field = self._PROMPT_ENCODE_TYPES.get(class_type)
+            if field:
+                nodes.append({
+                    "node_id": key,
+                    "title": node.get("_meta", {}).get("title", class_type),
+                    "field": field,
+                })
         nodes.sort(key=lambda n: int(n["node_id"]) if n["node_id"].isdigit() else n["node_id"])
         return nodes
 

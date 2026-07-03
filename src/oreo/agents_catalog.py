@@ -3,12 +3,46 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+def _load_skill_guide(filename: str) -> str:
+    """Load a skill prompt guide from the prompts/ directory."""
+    import os
+    from pathlib import Path
+
+    guide_path = Path(os.getenv("OREO_PROMPTS_DIR", "prompts")) / filename
+    if guide_path.exists():
+        return guide_path.read_text(encoding="utf-8")
+    return ""
+
+
+@dataclass(frozen=True)
+class SkillSpec:
+    """A capability that an agent can be granted.
+
+    Use the module-level constants (e.g. IMAGE_GENERATION) for common configs,
+    or create your own with custom parameters.
+
+    prompt_guide: injected into the system prompt when this skill is active.
+                  Can be inline text, or pass `_load_skill_guide("file.txt")`.
+    """
+    name: str
+    max_per_round: int = 4
+    prompt_guide: str = ""
+
+
+# ── Pre-defined skill specs ──────────────────────────────────────────
+
+_IMG_GUIDE = _load_skill_guide("image_generation_guide.txt")
+IMAGE_GENERATION = SkillSpec("image_generation", max_per_round=4, prompt_guide=_IMG_GUIDE)
+IMAGE_GENERATION_LIMITED = SkillSpec("image_generation", max_per_round=1, prompt_guide=_IMG_GUIDE)
+
+
 @dataclass(frozen=True)
 class AgentPreset:
     id: str
     name: str
     description: str
     system_prompt: str
+    skills: tuple[SkillSpec, ...] = ()
 
 
 _BUILTIN_AGENTS: tuple[AgentPreset, ...] = (
@@ -16,6 +50,7 @@ _BUILTIN_AGENTS: tuple[AgentPreset, ...] = (
         id="oreo",
         name="Oreo 管家",
         description="家庭日常、安排与沟通",
+        skills=(IMAGE_GENERATION_LIMITED,),
         system_prompt=(
             "You are Oreo, a warm and practical family assistant. "
             "Help the household live better with clear, concise, actionable advice. "
@@ -60,3 +95,12 @@ def get_agent_or_default(agent_id: str | None) -> AgentPreset:
     if not agent_id:
         return AGENTS[0]
     return get_agent(agent_id)
+
+
+def get_agent_skill(agent_id: str, skill_name: str) -> SkillSpec | None:
+    """Return the SkillSpec if the agent has this skill, or None."""
+    agent = get_agent(agent_id)
+    for s in agent.skills:
+        if s.name == skill_name:
+            return s
+    return None

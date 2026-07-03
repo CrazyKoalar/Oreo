@@ -4,6 +4,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 
 def _utc_iso() -> str:
@@ -79,13 +80,17 @@ class SessionStore:
         user_content: str,
         assistant_turns: list[tuple[str, str, str]],
         image_results: list[dict] | None = None,
+        images: list[str] | None = None,
     ) -> None:
         """写入一轮：一条 user，随后多条 assistant（agent_id, agent_name, content），可选图片。"""
         with self._lock:
             s = self._sessions.get(session_id)
             if not s:
                 return
-            s.messages.append({"role": "user", "content": user_content})
+            user_msg: dict[str, Any] = {"role": "user", "content": user_content}
+            if images:
+                user_msg["images"] = images
+            s.messages.append(user_msg)
             if s.title in ("新会话", "") or not s.title.strip():
                 s.title = (user_content.strip()[:40] + ("…" if len(user_content.strip()) > 40 else "")) or "新会话"
             for aid, aname, text in assistant_turns:

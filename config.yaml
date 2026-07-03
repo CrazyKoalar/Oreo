@@ -20,6 +20,15 @@ defaults:
 workflows:
   default:
     path: "workflows/remot-comfy.json"
+  img2img:
+    path: "workflows/img2img.json"
+    prompt_nodes:
+      positive:
+        node_id: "433:111"
+        field: "prompt"
+      negative:
+        node_id: "433:110"
+        field: "prompt"
 
 output:
   dir: "outputs"

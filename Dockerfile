@@ -15,6 +15,7 @@ COPY private_agent.py ./
 COPY static ./static
 COPY config.yaml .
 COPY workflows ./workflows
+COPY prompts ./prompts
 
 # ComfyUI generated images output
 RUN mkdir -p /app/outputs

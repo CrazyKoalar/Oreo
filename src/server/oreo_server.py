@@ -113,14 +113,16 @@ class _AgentIdsMixin(BaseModel):
 
 class StreamChatBody(_AgentIdsMixin):
     session_id: str = Field(..., min_length=1, max_length=128)
-    message: str = Field(..., min_length=1, max_length=32000)
+    message: str = Field(..., min_length=0, max_length=32000)
     agent_model_ids: dict[str, str] = Field(..., min_length=1)
+    images: list[str] = Field(default_factory=list)
 
 
 class MultiChatBody(_AgentIdsMixin):
     session_id: str = Field(..., min_length=1, max_length=128)
-    message: str = Field(..., min_length=1, max_length=32000)
+    message: str = Field(..., min_length=0, max_length=32000)
     agent_model_ids: dict[str, str] = Field(..., min_length=1)
+    images: list[str] = Field(default_factory=list)
 
 
 class MultiChatReplyItem(BaseModel):
@@ -162,14 +164,41 @@ def _ensure_agent_models_exist(agent_ids: list[str], agent_model_ids: dict[str, 
         _ensure_model_exists(model_id)
 
 
-def _extract_image_request(text: str) -> dict | None:
-    """Parse LLM response text for [IMAGE]...[/IMAGE] tags."""
-    m = re.search(r'\[IMAGE\]\s*(.*?)\s*\[/IMAGE\]', text, re.DOTALL | re.IGNORECASE)
-    if m:
-        prompt = m.group(1).strip().strip('"').strip("'")
+def _save_uploaded_images(images: list[str]) -> list[str]:
+    """Decode base64 data URLs, write to outputs/, return accessible URLs."""
+    import base64
+    import uuid
+    from pathlib import Path
+
+    out_dir = Path(os.getenv("OREO_OUTPUT_DIR", "outputs"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    urls: list[str] = []
+    for img in images:
+        # Parse data URL: data:image/png;base64,<data>
+        header, b64 = img.split(",", 1) if "," in img else ("", img)
+        ext = "png"
+        if "image/jpeg" in header or "image/jpg" in header:
+            ext = "jpg"
+        elif "image/webp" in header:
+            ext = "webp"
+        elif "image/gif" in header:
+            ext = "gif"
+        fname = f"upload_{uuid.uuid4().hex}.{ext}"
+        fpath = out_dir / fname
+        fpath.write_bytes(base64.b64decode(b64))
+        urls.append(f"/api/comfy/images/{fname}")
+    return urls
+
+
+def _extract_image_requests(text: str) -> list[dict]:
+    """Parse LLM response text for ALL [IMAGE]...[/IMAGE] tags."""
+    prompts = re.findall(r'\[IMAGE\]\s*(.*?)\s*\[/IMAGE\]', text, re.DOTALL | re.IGNORECASE)
+    results: list[dict] = []
+    for p in prompts:
+        prompt = p.strip().strip('"').strip("'")
         if prompt:
-            return {"prompt": prompt}
-    return None
+            results.append({"prompt": prompt})
+    return results
 
 
 def _strip_image_tags(text: str) -> str:
@@ -182,10 +211,11 @@ def _stream_session_multi_events(
     user_message: str,
     agent_ids: list[str],
     agent_model_ids: dict[str, str],
+    images: list[str] | None = None,
 ) -> Iterator[str]:
-    from openai import APIConnectionError, NotFoundError
+    from openai import APIConnectionError, BadRequestError, NotFoundError
 
-    from src.oreo.agents_catalog import get_agent
+    from src.oreo.agents_catalog import get_agent, get_agent_skill
     from src.oreo.chat_llm import chat_completion_stream, chat_model_name
     from src.oreo.multi_agent_chat import build_openai_messages_for_agent
     from src.oreo.sessions import sessions_store
@@ -214,7 +244,7 @@ def _stream_session_multi_events(
 
         yield f"data: {json.dumps({'type': 'agent_begin', 'agent_id': ag.id, 'agent_name': ag.name}, ensure_ascii=False)}\n\n"
         openai_messages = build_openai_messages_for_agent(
-            aid, history, user_message, round_done, multi_party=multi_party
+            aid, history, user_message, round_done, multi_party=multi_party, images=images
         )
         parts: list[str] = []
 
@@ -222,6 +252,13 @@ def _stream_session_multi_events(
             for token in chat_completion_stream(openai_messages, model_id=agent_model_id):
                 parts.append(token)
                 yield f"data: {json.dumps({'type': 'token', 'text': token}, ensure_ascii=False)}\n\n"
+        except BadRequestError as e:
+            err_str = str(e)
+            if "image_url" in err_str.lower():
+                yield f"data: {json.dumps({'type': 'error', 'detail': '当前模型不支持图片识别，请换用支持视觉（Vision）的模型（如 gpt-4o、llava、qwen2-vl、gemma3-vision 等）'}, ensure_ascii=False)}\n\n"
+            else:
+                yield f"data: {json.dumps({'type': 'error', 'detail': err_str}, ensure_ascii=False)}\n\n"
+            return
         except NotFoundError:
             model_name = chat_model_name(agent_model_id)
             yield f"data: {json.dumps({'type': 'error', 'detail': f'模型服务未找到模型「{model_name}」'}, ensure_ascii=False)}\n\n"
@@ -237,38 +274,44 @@ def _stream_session_multi_events(
         round_done.append((ag.id, ag.name, text))
         yield f"data: {json.dumps({'type': 'agent_end'}, ensure_ascii=False)}\n\n"
 
-        # ── Check for image generation request ──
-        image_req = _extract_image_request(text)
-        if image_req and _comfy_controller is not None:
-            pq: queue.Queue = queue.Queue()
-            img_thread = _comfy_controller.generate_in_thread(
-                prompt=image_req["prompt"],
-                progress_queue=pq,
-            )
+        # ── Check for image generation requests (supports multiple [IMAGE] tags) ──
+        img_skill = get_agent_skill(aid, "image_generation")
+        image_reqs = _extract_image_requests(text) if img_skill else []
+        # Enforce max_per_round
+        if image_reqs and img_skill and len(image_reqs) > img_skill.max_per_round:
+            image_reqs = image_reqs[:img_skill.max_per_round]
+        if image_reqs and _comfy_controller is not None:
+            for image_req in image_reqs:
+                pq: queue.Queue = queue.Queue()
+                img_thread = _comfy_controller.generate_in_thread(
+                    prompt=image_req["prompt"],
+                    progress_queue=pq,
+                )
 
-            while True:
-                try:
-                    update = pq.get(timeout=0.1)
-                except queue.Empty:
-                    if not img_thread.is_alive():
+                while True:
+                    try:
+                        update = pq.get(timeout=0.1)
+                    except queue.Empty:
+                        if not img_thread.is_alive():
+                            break
+                        continue
+
+                    etype = update.get("type", "")
+                    if etype == "generating":
+                        yield f"data: {json.dumps({'type': 'image_generating', 'generation_id': update['generation_id'], 'prompt': update['prompt']}, ensure_ascii=False)}\n\n"
+                    elif etype == "progress":
+                        yield f"data: {json.dumps({'type': 'image_progress', 'generation_id': update['generation_id'], 'node': update.get('node', ''), 'value': update.get('value', 0), 'max': update.get('max', 100)}, ensure_ascii=False)}\n\n"
+                    elif etype == "completed":
+                        yield f"data: {json.dumps({'type': 'image_completed', 'generation_id': update['generation_id'], 'image_url': update['image_url'], 'filename': update['filename']}, ensure_ascii=False)}\n\n"
+                        collected_images.append(update)
+                    elif etype == "error":
+                        yield f"data: {json.dumps({'type': 'image_error', 'generation_id': update.get('generation_id', ''), 'error': update['error']}, ensure_ascii=False)}\n\n"
                         break
-                    continue
-
-                etype = update.get("type", "")
-                if etype == "generating":
-                    yield f"data: {json.dumps({'type': 'image_generating', 'generation_id': update['generation_id'], 'prompt': update['prompt']}, ensure_ascii=False)}\n\n"
-                elif etype == "progress":
-                    yield f"data: {json.dumps({'type': 'image_progress', 'generation_id': update['generation_id'], 'node': update.get('node', ''), 'value': update.get('value', 0), 'max': update.get('max', 100)}, ensure_ascii=False)}\n\n"
-                elif etype == "completed":
-                    yield f"data: {json.dumps({'type': 'image_completed', 'generation_id': update['generation_id'], 'image_url': update['image_url'], 'filename': update['filename']}, ensure_ascii=False)}\n\n"
-                    collected_images.append(update)
-                elif etype == "error":
-                    yield f"data: {json.dumps({'type': 'image_error', 'generation_id': update.get('generation_id', ''), 'error': update['error']}, ensure_ascii=False)}\n\n"
-                    break
 
     sessions_store.append_round(
         session_id, user_message, round_done,
         image_results=collected_images,
+        images=images,
     )
     yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
@@ -278,8 +321,9 @@ def _run_multi_chat_sync(
     user_message: str,
     agent_ids: list[str],
     agent_model_ids: dict[str, str],
+    images: list[str] | None = None,
 ) -> list[MultiChatReplyItem]:
-    from openai import APIConnectionError, NotFoundError
+    from openai import APIConnectionError, BadRequestError, NotFoundError
 
     from src.oreo.agents_catalog import get_agent
     from src.oreo.chat_llm import chat_completion_once, chat_model_name
@@ -300,18 +344,26 @@ def _run_multi_chat_sync(
         agent_model_id = agent_model_ids[aid]
         ag = get_agent(aid)
         openai_messages = build_openai_messages_for_agent(
-            aid, history, user_message, round_done, multi_party=multi_party
+            aid, history, user_message, round_done, multi_party=multi_party, images=images
         )
         try:
             completion = chat_completion_once(openai_messages, model_id=agent_model_id)
             text = completion.choices[0].message.content or ""
+        except BadRequestError as e:
+            err_str = str(e)
+            if "image_url" in err_str.lower():
+                raise HTTPException(
+                    status_code=400,
+                    detail="当前模型不支持图片识别，请换用支持视觉（Vision）的模型（如 gpt-4o、llava、qwen2-vl、gemma3-vision 等）",
+                ) from None
+            raise HTTPException(status_code=400, detail=err_str) from None
         except NotFoundError:
             model_name = chat_model_name(agent_model_id)
             raise HTTPException(
                 status_code=502,
                 detail=(
                     f"模型服务未找到模型「{model_name}」。如果使用 Ollama，请确认已 pull；"
-                    "如果使用 OpenAI，请确认模型名与账号权限。"
+                    "如果使用 OpenAI，请确认 API Key 与模型名正确。"
                 ),
             ) from None
         except APIConnectionError as e:
@@ -321,7 +373,7 @@ def _run_multi_chat_sync(
             ) from e
         round_done.append((ag.id, ag.name, text))
 
-    sessions_store.append_round(session_id, user_message, round_done)
+    sessions_store.append_round(session_id, user_message, round_done, images=images)
     return [MultiChatReplyItem(agent_id=a, agent_name=n, content=c) for a, n, c in round_done]
 
 
@@ -524,8 +576,10 @@ def api_delete_session(session_id: str):
 def api_chat_stream(body: StreamChatBody):
     _ensure_agents_exist(body.agent_ids)
     _ensure_agent_models_exist(body.agent_ids, body.agent_model_ids)
+    if not body.message.strip() and not body.images:
+        raise HTTPException(status_code=400, detail="消息或图片不能同时为空")
     return StreamingResponse(
-        _stream_session_multi_events(body.session_id, body.message, body.agent_ids, body.agent_model_ids),
+        _stream_session_multi_events(body.session_id, body.message, body.agent_ids, body.agent_model_ids, images=body.images or None),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -539,7 +593,7 @@ def api_chat_stream(body: StreamChatBody):
 def api_chat(body: MultiChatBody):
     _ensure_agents_exist(body.agent_ids)
     _ensure_agent_models_exist(body.agent_ids, body.agent_model_ids)
-    replies = _run_multi_chat_sync(body.session_id, body.message, body.agent_ids, body.agent_model_ids)
+    replies = _run_multi_chat_sync(body.session_id, body.message, body.agent_ids, body.agent_model_ids, images=body.images or None)
     return MultiChatResponse(replies=replies)
 
 

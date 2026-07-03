@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 from openai import APIConnectionError, NotFoundError
 from openai import OpenAI
@@ -18,7 +19,7 @@ def _client_for_model(preset: ModelPreset) -> OpenAI:
     return OpenAI(**kwargs)
 
 
-def chat_completion_stream(messages: list[dict[str, str]], model_id: str | None = None) -> Iterator[str]:
+def chat_completion_stream(messages: list[dict[str, Any]], model_id: str | None = None) -> Iterator[str]:
     preset = get_model(model_id)
     client = _client_for_model(preset)
     stream = client.chat.completions.create(
@@ -33,7 +34,7 @@ def chat_completion_stream(messages: list[dict[str, str]], model_id: str | None 
             yield delta.content
 
 
-def chat_completion_once(messages: list[dict[str, str]], model_id: str | None = None):
+def chat_completion_once(messages: list[dict[str, Any]], model_id: str | None = None):
     preset = get_model(model_id)
     client = _client_for_model(preset)
     return client.chat.completions.create(

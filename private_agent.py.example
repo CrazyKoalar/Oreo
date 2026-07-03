@@ -1,7 +1,7 @@
 """Private agent definitions — NOT tracked by git.
 Copy this file to private_agent.py and add your personal agent presets.
 """
-from src.oreo.agents_catalog import AgentPreset
+from src.oreo.agents_catalog import AgentPreset, SkillSpec, IMAGE_GENERATION, IMAGE_GENERATION_LIMITED
 
 PRIVATE_AGENTS: tuple[AgentPreset, ...] = (
     # AgentPreset(
@@ -9,5 +9,20 @@ PRIVATE_AGENTS: tuple[AgentPreset, ...] = (
     #     name="我的角色",
     #     description="角色描述",
     #     system_prompt="你的系统提示词",
+    #     skills=(IMAGE_GENERATION_LIMITED,),  # max 1 image per round
+    # ),
+    # AgentPreset(
+    #     id="my-artist",
+    #     name="我的画师",
+    #     description="专业图像生成",
+    #     system_prompt="你是一个专业画师...",
+    #     skills=(IMAGE_GENERATION,),           # max 4 images per round
+    # ),
+    # AgentPreset(
+    #     id="my-text-only",
+    #     name="纯文字助手",
+    #     description="只能聊天，不能生图",
+    #     system_prompt="你是一个助手...",
+    #     skills=(),                             # no image generation
     # ),
 )
